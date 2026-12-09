@@ -52,9 +52,11 @@ typedef enum {
     WS_RCC_PERIPH_SPI1,
     WS_RCC_PERIPH_SPI2,
     WS_RCC_PERIPH_USART3,
+    WS_RCC_PERIPH_TIM6,
+    WS_RCC_PERIPH_TIM7,
 } ws_rcc_periph_t;
 
-#define WS_RCC_PERIPH_COUNT (WS_RCC_PERIPH_USART3 + 1)
+#define WS_RCC_PERIPH_COUNT (WS_RCC_PERIPH_TIM7 + 1)
 
 /**
  * @brief Clock-tree configuration (frequencies & source as config inputs).

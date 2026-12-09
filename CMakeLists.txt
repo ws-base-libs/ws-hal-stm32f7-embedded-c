@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
 
-# ws-hal-stm32f7-embedded-c — STM32F7 HAL base library (rcc, gpio, timebase, uart, spi).
+# ws-hal-stm32f7-embedded-c — STM32F7 HAL base library (rcc, gpio, timebase, uart, spi, timer).
 project(ws-hal-stm32f7-embedded-c
-    VERSION 0.3.0
-    DESCRIPTION "ws HAL base library for STM32F7: rcc + gpio + timebase + uart + spi"
+    VERSION 0.4.0
+    DESCRIPTION "ws HAL base library for STM32F7: rcc + gpio + timebase + uart + spi + timer"
     LANGUAGES C)
 
 set(CMAKE_C_STANDARD 17)
@@ -82,7 +82,8 @@ if(WS_HAL_STM32F7_USE_FAKE)
         fake/gpio_fake.c
         fake/timebase_fake.c
         fake/uart_fake.c
-        fake/spi_fake.c)
+        fake/spi_fake.c
+        fake/timer_fake.c)
     target_compile_definitions(ws-hal-stm32f7-embedded-c PUBLIC WS_HAL_STM32F7_HOST_FAKE)
 else()
     if(NOT _ws_cmsis_valid)
@@ -96,7 +97,8 @@ else()
         src/gpio.c
         src/timebase.c
         src/uart.c
-        src/spi.c)
+        src/spi.c
+        src/timer.c)
     target_compile_definitions(ws-hal-stm32f7-embedded-c PRIVATE ${WS_HAL_STM32F7_DEVICE})
     target_include_directories(ws-hal-stm32f7-embedded-c PRIVATE ${_ws_cmsis_dirs})
 endif()
@@ -112,13 +114,13 @@ target_compile_options(ws-hal-stm32f7-embedded-c PRIVATE ${WS_HAL_WARNING_FLAGS}
 if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
     include(CTest)
     if(BUILD_TESTING)
-        foreach(_unit rcc gpio timebase uart spi)
+        foreach(_unit rcc gpio timebase uart spi timer)
             add_executable(${_unit}_test tests/${_unit}_test.c)
             target_link_libraries(${_unit}_test PRIVATE ws-hal-stm32f7-embedded-c)
             target_compile_options(${_unit}_test PRIVATE ${WS_HAL_WARNING_FLAGS})
             add_test(NAME ${_unit}_test COMMAND ${_unit}_test)
         endforeach()
-        foreach(_ex rcc_clocks gpio_blink timebase_delay uart_hello spi_transfer)
+        foreach(_ex rcc_clocks gpio_blink timebase_delay uart_hello spi_transfer timer_periodic)
             add_executable(${_ex}_example examples/${_ex}.c)
             target_link_libraries(${_ex}_example PRIVATE ws-hal-stm32f7-embedded-c)
             target_compile_options(${_ex}_example PRIVATE ${WS_HAL_WARNING_FLAGS})
@@ -143,7 +145,7 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
 
         set(_ws_cross_objs)
         foreach(_dev STM32F746xx STM32F767xx)
-            foreach(_src rcc gpio timebase uart spi)
+            foreach(_src rcc gpio timebase uart spi timer)
                 set(_obj "${_ws_cross_out}/${_dev}/${_src}.o")
                 add_custom_command(
                     OUTPUT "${_obj}"
@@ -161,6 +163,7 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
                             "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/timebase.h"
                             "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/uart.h"
                             "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/spi.h"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/timer.h"
                     COMMENT "ws-hal-stm32f7 cross-check (${_dev}): src/${_src}.c (Cortex-M7 fpv5-sp-d16)"
                     VERBATIM)
                 list(APPEND _ws_cross_objs "${_obj}")

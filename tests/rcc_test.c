@@ -97,6 +97,10 @@ int main(void)
     check(ws_rcc_fake_periph_enabled(WS_RCC_PERIPH_SPI2), "SPI2 clock active");
     check(WS_OK(ws_rcc_enable_periph(WS_RCC_PERIPH_USART3)), "enable USART3 ok");
     check(ws_rcc_fake_periph_enabled(WS_RCC_PERIPH_USART3), "USART3 clock active");
+    check(WS_OK(ws_rcc_enable_periph(WS_RCC_PERIPH_TIM6)), "enable TIM6 ok");
+    check(ws_rcc_fake_periph_enabled(WS_RCC_PERIPH_TIM6), "TIM6 clock active");
+    check(WS_OK(ws_rcc_enable_periph(WS_RCC_PERIPH_TIM7)), "enable TIM7 ok");
+    check(ws_rcc_fake_periph_enabled(WS_RCC_PERIPH_TIM7), "TIM7 clock active");
     check(ws_rcc_enable_periph((ws_rcc_periph_t)99).code == WS_RCC_BAD_PERIPH,
           "bad periph rejected");
 

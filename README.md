@@ -13,6 +13,7 @@ Register access lives **only** in `src/*.c` over CMSIS register definitions (`ST
 | `<ws/hal/stm32f7/timebase.h>` | `src/timebase.c` / `fake/timebase_fake.c` | Includes `rcc.h`; 64-bit monotonic µs clock on **32-bit TIM2** (`TIM2_IRQHandler`, zero conflict with FreeRTOS `SysTick_Handler`) with wrap-race-free `ws_time_us()` and delays |
 | `<ws/hal/stm32f7/uart.h>` | `src/uart.c` / `fake/uart_fake.c` | Includes `gpio.h` + `timebase.h`; multi-instance `ws_uart_t` (`WS_UART_1`/`WS_UART_6` APB2, `WS_UART_3` APB1), clock via `rcc.h`, rounded BRR, bounded `ws_time_us()` TX timeouts, typed `WS_UART_NO_DATA` RX |
 | `<ws/hal/stm32f7/spi.h>` | `src/spi.c` / `fake/spi_fake.c` | Includes `gpio.h` + `timebase.h`; synchronous 8-bit master `WS_SPI_1` (APB2) / `WS_SPI_2` (APB1) with STM32F7 `FRXTH=1` + 8-bit `DR` access and bounded timeouts |
+| `<ws/hal/stm32f7/timer.h>` | `src/timer.c` / `fake/timer_fake.c` | Includes `rcc.h`; periodic basic timers `WS_TIMER_6` (`TIM6_DAC_IRQHandler`) / `WS_TIMER_7` (`TIM7_IRQHandler`) with zero-drift PSC/ARR derivation, Cortex-M7 UIF barrier, and default-off init |
 | `<ws/hal/stm32f7/spi.h>` | `src/spi.c` / `fake/spi_fake.c` | Includes `gpio.h` + `timebase.h`; synchronous master `ws_spi_t` (`WS_SPI_1`, `WS_SPI_2`), Mode 0–3, automatic prescaler `<= max_hz`, optional MOSI/MISO, 8-bit `FRXTH` FIFO handling, bounded timeouts, OVR/MODF/FRE detection |
 
 ## Examples
