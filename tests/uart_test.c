@@ -40,25 +40,58 @@ int main(void)
         .rx_pin = { .port = WS_GPIO_PORT_C, .pin = 7u },
         .af = 8u,
     };
+    const ws_uart_cfg_t cfg3 = {
+        .instance = WS_UART_3,
+        .baud = 115200u,
+        .tx_pin = { .port = WS_GPIO_PORT_D, .pin = 8u },
+        .rx_pin = { .port = WS_GPIO_PORT_D, .pin = 9u },
+        .af = 7u,
+    };
 
     ws_uart_t u1 = { 0 };
     ws_uart_t u6 = { 0 };
+    ws_uart_t u3 = { 0 };
     check(WS_OK(ws_uart_init(&u1, &cfg1)), "USART1 init ok");
     check(WS_OK(ws_uart_init(&u6, &cfg6)), "USART6 init ok");
+    check(WS_OK(ws_uart_init(&u3, &cfg3)), "USART3 init ok");
     check(ws_rcc_fake_periph_enabled(WS_RCC_PERIPH_USART1), "USART1 clock enabled via rcc");
     check(ws_rcc_fake_periph_enabled(WS_RCC_PERIPH_USART6), "USART6 clock enabled via rcc");
+    check(ws_rcc_fake_periph_enabled(WS_RCC_PERIPH_USART3), "USART3 clock enabled via rcc");
 
     /* Write & capture per instance independently. */
     size_t n1 = 0u;
     size_t n6 = 0u;
+    size_t n3 = 0u;
     check(WS_OK(ws_uart_write_str(&u1, "hello1\n", 100u, &n1)) && n1 == 7u, "USART1 write_str ok");
     check(WS_OK(ws_uart_write_str(&u6, "hello6\n", 100u, &n6)) && n6 == 7u, "USART6 write_str ok");
+    check(WS_OK(ws_uart_write_str(&u3, "hello3\n", 100u, &n3)) && n3 == 7u, "USART3 write_str ok");
 
     uint8_t cap[32] = { 0 };
     size_t got = ws_uart_fake_take_output(WS_UART_1, cap, sizeof(cap));
     check(got == 7u && memcmp(cap, "hello1\n", 7u) == 0, "USART1 output isolated");
     got = ws_uart_fake_take_output(WS_UART_6, cap, sizeof(cap));
     check(got == 7u && memcmp(cap, "hello6\n", 7u) == 0, "USART6 output isolated");
+    got = ws_uart_fake_take_output(WS_UART_3, cap, sizeof(cap));
+    check(got == 7u && memcmp(cap, "hello3\n", 7u) == 0, "USART3 output isolated");
+
+    /* USART3 sits on APB1 (54 MHz at 216 MHz SYSCLK) while USART1/6 sit on APB2 (108 MHz). */
+    const ws_rcc_cfg_t k_216_cfg = {
+        .hse_hz = 8000000u,
+        .hse_bypass = true,
+        .sysclk_hz = 216000000u,
+        .apb1_hz = 54000000u,
+        .apb2_hz = 108000000u,
+    };
+    check(WS_OK(ws_rcc_init(&k_216_cfg)), "216 MHz clock init for APB1/APB2 BRR check");
+    ws_uart_cfg_t fast_apb2 = cfg1;
+    fast_apb2.baud = 4000000u; /* 108 MHz / 4 MHz = 27 >= 16: valid on APB2 */
+    check(WS_OK(ws_uart_init(&u1, &fast_apb2)), "4 Mbaud valid on APB2 USART1");
+    ws_uart_cfg_t fast_apb1 = cfg3;
+    fast_apb1.baud = 4000000u; /* 54 MHz / 4 MHz = 13.5 < 16: rejected on APB1 */
+    check(ws_uart_init(&u3, &fast_apb1).code == WS_UART_BAD_CONFIG,
+          "4 Mbaud rejected on APB1 USART3 (div < 16)");
+    check(WS_OK(ws_uart_init(&u1, &cfg1)), "re-init USART1 at 115200 ok");
+    check(WS_OK(ws_uart_init(&u3, &cfg3)), "re-init USART3 at 115200 ok");
 
     /* Bounded timeout on TX stall. */
     ws_uart_fake_set_tx_stall(WS_UART_1, true);

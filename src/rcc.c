@@ -10,11 +10,11 @@
  *   - Over-Drive enabled for SYSCLK > 180 MHz (PWR_CR1_ODEN / ODSWEN)
  *   - Flash wait states at 2.7..3.6 V: 0..7 WS per 30 MHz step + ART + prefetch
  */
-#if !defined(STM32F746xx)
-#error "ws-hal-stm32f7 target build requires STM32F746xx"
+#if !defined(STM32F746xx) && !defined(STM32F767xx)
+#error "ws-hal-stm32f7 target build requires STM32F746xx or STM32F767xx"
 #endif
 
-#include "stm32f746xx.h"
+#include "stm32f7xx.h"
 
 #include <stddef.h>
 
@@ -332,6 +332,13 @@ ws_rcc_error_t ws_rcc_enable_periph(ws_rcc_periph_t periph)
         return WS_ERR_OK(ws_rcc_error_t);
     case WS_RCC_PERIPH_SPI2:
         RCC->APB1ENR |= RCC_APB1ENR_SPI2EN;
+        {
+            volatile uint32_t rd = RCC->APB1ENR;
+            (void)rd;
+        }
+        return WS_ERR_OK(ws_rcc_error_t);
+    case WS_RCC_PERIPH_USART3:
+        RCC->APB1ENR |= RCC_APB1ENR_USART3EN;
         {
             volatile uint32_t rd = RCC->APB1ENR;
             (void)rd;

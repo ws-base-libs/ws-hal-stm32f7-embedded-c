@@ -1,15 +1,16 @@
 /**
  * @file uart.c
- * @brief ws-hal-stm32f7 UART — TARGET implementation (USART1 / USART6 over CMSIS).
+ * @brief ws-hal-stm32f7 UART — TARGET implementation (USART1 / USART3 / USART6 over CMSIS).
  *
  * Multi-instance handle, bounded ws_time_us() timeouts, clock enable through
  * rcc.h, pin configuration through gpio.h — never touches RCC or GPIO registers.
+ * Note: USART1 and USART6 reside on APB2; USART3 resides on APB1.
  */
-#if !defined(STM32F746xx)
-#error "ws-hal-stm32f7 target build requires STM32F746xx"
+#if !defined(STM32F746xx) && !defined(STM32F767xx)
+#error "ws-hal-stm32f7 target build requires STM32F746xx or STM32F767xx"
 #endif
 
-#include "stm32f746xx.h"
+#include "stm32f7xx.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -21,6 +22,8 @@ static USART_TypeDef *s_usart_regs(ws_uart_instance_t inst)
     switch (inst) {
     case WS_UART_1:
         return USART1;
+    case WS_UART_3:
+        return USART3;
     case WS_UART_6:
         return USART6;
     default:
@@ -30,7 +33,20 @@ static USART_TypeDef *s_usart_regs(ws_uart_instance_t inst)
 
 static ws_rcc_periph_t s_usart_rcc_periph(ws_uart_instance_t inst)
 {
-    return (inst == WS_UART_1) ? WS_RCC_PERIPH_USART1 : WS_RCC_PERIPH_USART6;
+    switch (inst) {
+    case WS_UART_1:
+        return WS_RCC_PERIPH_USART1;
+    case WS_UART_3:
+        return WS_RCC_PERIPH_USART3;
+    case WS_UART_6:
+    default:
+        return WS_RCC_PERIPH_USART6;
+    }
+}
+
+static uint32_t s_usart_pclk_hz(ws_uart_instance_t inst)
+{
+    return (inst == WS_UART_3) ? ws_rcc_apb1_hz() : ws_rcc_apb2_hz();
 }
 
 static ws_uart_error_t s_check_cfg(const ws_uart_cfg_t *cfg)
@@ -58,9 +74,9 @@ ws_uart_error_t ws_uart_init(ws_uart_t *uart, const ws_uart_cfg_t *cfg)
         return err;
     }
 
-    const uint32_t pclk2 = ws_rcc_apb2_hz();
-    /* Rounded 16x oversampling divider in 64-bit to avoid uint32 overflow (RM0385: 16..65535). */
-    const uint64_t div64 = ((uint64_t)pclk2 + ((uint64_t)cfg->baud / 2ULL)) / (uint64_t)cfg->baud;
+    const uint32_t pclk = s_usart_pclk_hz(cfg->instance);
+    /* Rounded 16x oversampling divider in 64-bit to avoid uint32 overflow (RM0385/RM0410: 16..65535). */
+    const uint64_t div64 = ((uint64_t)pclk + ((uint64_t)cfg->baud / 2ULL)) / (uint64_t)cfg->baud;
     if (div64 < 16ULL || div64 > 65535ULL) {
         return WS_ERR(ws_uart_error_t, WS_UART_BAD_CONFIG, WS_SEVERITY_RECOVERABLE,
                       "underivable USART BRR divider", "ws_uart.init");

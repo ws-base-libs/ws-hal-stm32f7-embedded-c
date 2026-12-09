@@ -33,10 +33,11 @@ WS_ERROR_TYPE(ws_uart_err_t, ws_uart_error_t);
 
 typedef enum {
     WS_UART_1 = 0, /**< USART1 (APB2; ST-Link VCP on STM32F746G-DISCO: PA9/PB7 AF7). */
-    WS_UART_6, /**< USART6 (APB2; Arduino D1/D0 on STM32F746G-DISCO: PC6/PC7 AF8). */
+    WS_UART_6, /**< USART6 (APB2; Arduino D1/D0: PC6/PC7 DISCO, PG14/PG9 NUCLEO-F767ZI, AF8). */
+    WS_UART_3, /**< USART3 (APB1; ST-Link VCP on NUCLEO-F767ZI: PD8/PD9 AF7). */
 } ws_uart_instance_t;
 
-#define WS_UART_INSTANCE_COUNT (WS_UART_6 + 1)
+#define WS_UART_INSTANCE_COUNT (WS_UART_3 + 1)
 
 typedef struct {
     ws_uart_instance_t instance;

@@ -24,7 +24,20 @@ static s_uart_inst_fake_t s_uarts[WS_UART_INSTANCE_COUNT];
 
 static ws_rcc_periph_t s_usart_rcc_periph(ws_uart_instance_t inst)
 {
-    return (inst == WS_UART_1) ? WS_RCC_PERIPH_USART1 : WS_RCC_PERIPH_USART6;
+    switch (inst) {
+    case WS_UART_1:
+        return WS_RCC_PERIPH_USART1;
+    case WS_UART_3:
+        return WS_RCC_PERIPH_USART3;
+    case WS_UART_6:
+    default:
+        return WS_RCC_PERIPH_USART6;
+    }
+}
+
+static uint32_t s_usart_pclk_hz(ws_uart_instance_t inst)
+{
+    return (inst == WS_UART_3) ? ws_rcc_apb1_hz() : ws_rcc_apb2_hz();
 }
 
 ws_uart_error_t ws_uart_init(ws_uart_t *uart, const ws_uart_cfg_t *cfg)
@@ -39,8 +52,8 @@ ws_uart_error_t ws_uart_init(ws_uart_t *uart, const ws_uart_cfg_t *cfg)
                       "invalid UART handle or config", "ws_uart.init");
     }
 
-    const uint32_t pclk2 = ws_rcc_apb2_hz();
-    const uint64_t div64 = ((uint64_t)pclk2 + ((uint64_t)cfg->baud / 2ULL)) / (uint64_t)cfg->baud;
+    const uint32_t pclk = s_usart_pclk_hz(cfg->instance);
+    const uint64_t div64 = ((uint64_t)pclk + ((uint64_t)cfg->baud / 2ULL)) / (uint64_t)cfg->baud;
     if (div64 < 16ULL || div64 > 65535ULL) {
         return WS_ERR(ws_uart_error_t, WS_UART_BAD_CONFIG, WS_SEVERITY_RECOVERABLE,
                       "underivable USART BRR divider", "ws_uart.init");

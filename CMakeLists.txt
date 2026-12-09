@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 # ws-hal-stm32f7-embedded-c — STM32F7 HAL base library (rcc, gpio, timebase, uart, spi).
 project(ws-hal-stm32f7-embedded-c
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "ws HAL base library for STM32F7: rcc + gpio + timebase + uart + spi"
     LANGUAGES C)
 
@@ -28,6 +28,15 @@ option(WS_HAL_STM32F7_USE_FAKE
 
 set(CMSIS_INCLUDE_DIRS "" CACHE STRING
     "Semicolon-separated CMSIS include dirs (cmsis_device_f7/Include;CMSIS_6/CMSIS/Core/Include)")
+
+set(WS_HAL_STM32F7_DEVICE "STM32F746xx" CACHE STRING
+    "Target STM32F7 CMSIS device macro (STM32F746xx or STM32F767xx)")
+set_property(CACHE WS_HAL_STM32F7_DEVICE PROPERTY STRINGS STM32F746xx STM32F767xx)
+if(NOT WS_HAL_STM32F7_DEVICE STREQUAL "STM32F746xx" AND NOT WS_HAL_STM32F7_DEVICE STREQUAL "STM32F767xx")
+    message(FATAL_ERROR
+        "ws-hal-stm32f7-embedded-c: unsupported WS_HAL_STM32F7_DEVICE='${WS_HAL_STM32F7_DEVICE}' "
+        "(expected STM32F746xx or STM32F767xx).")
+endif()
 
 # Resolve ws-error-embedded-c without reaching into a parent project tree.
 if(NOT TARGET ws-error-embedded-c)
@@ -88,7 +97,7 @@ else()
         src/timebase.c
         src/uart.c
         src/spi.c)
-    target_compile_definitions(ws-hal-stm32f7-embedded-c PRIVATE STM32F746xx)
+    target_compile_definitions(ws-hal-stm32f7-embedded-c PRIVATE ${WS_HAL_STM32F7_DEVICE})
     target_include_directories(ws-hal-stm32f7-embedded-c PRIVATE ${_ws_cmsis_dirs})
 endif()
 
@@ -133,27 +142,29 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
         endforeach()
 
         set(_ws_cross_objs)
-        foreach(_src rcc gpio timebase uart spi)
-            set(_obj "${_ws_cross_out}/${_src}.o")
-            add_custom_command(
-                OUTPUT "${_obj}"
-                COMMAND ${CMAKE_COMMAND} -E make_directory "${_ws_cross_out}"
-                COMMAND ${WS_ARM_NONE_EABI_GCC}
-                    -mcpu=cortex-m7 -mthumb -mfpu=fpv5-sp-d16 -mfloat-abi=hard
-                    -std=c17 -Wall -Wextra -Werror -DSTM32F746xx
-                    ${_ws_cross_incs}
-                    "-I${CMAKE_CURRENT_SOURCE_DIR}/include"
-                    -c "${CMAKE_CURRENT_SOURCE_DIR}/src/${_src}.c"
-                    -o "${_obj}"
-                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/${_src}.c"
-                        "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/rcc.h"
-                        "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/gpio.h"
-                        "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/timebase.h"
-                        "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/uart.h"
-                        "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/spi.h"
-                COMMENT "ws-hal-stm32f7 cross-check: src/${_src}.c (Cortex-M7 fpv5-sp-d16)"
-                VERBATIM)
-            list(APPEND _ws_cross_objs "${_obj}")
+        foreach(_dev STM32F746xx STM32F767xx)
+            foreach(_src rcc gpio timebase uart spi)
+                set(_obj "${_ws_cross_out}/${_dev}/${_src}.o")
+                add_custom_command(
+                    OUTPUT "${_obj}"
+                    COMMAND ${CMAKE_COMMAND} -E make_directory "${_ws_cross_out}/${_dev}"
+                    COMMAND ${WS_ARM_NONE_EABI_GCC}
+                        -mcpu=cortex-m7 -mthumb -mfpu=fpv5-sp-d16 -mfloat-abi=hard
+                        -std=c17 -Wall -Wextra -Werror "-D${_dev}"
+                        ${_ws_cross_incs}
+                        "-I${CMAKE_CURRENT_SOURCE_DIR}/include"
+                        -c "${CMAKE_CURRENT_SOURCE_DIR}/src/${_src}.c"
+                        -o "${_obj}"
+                    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/${_src}.c"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/rcc.h"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/gpio.h"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/timebase.h"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/uart.h"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/spi.h"
+                    COMMENT "ws-hal-stm32f7 cross-check (${_dev}): src/${_src}.c (Cortex-M7 fpv5-sp-d16)"
+                    VERBATIM)
+                list(APPEND _ws_cross_objs "${_obj}")
+            endforeach()
         endforeach()
         add_custom_target(ws-hal-stm32f7-cross-check ALL DEPENDS ${_ws_cross_objs})
     endif()

@@ -9,11 +9,11 @@
  *     a 16-bit write packs two bytes into the STM32F7 TX FIFO (RM0385 §33.5.9).
  *   - Enables peripheral clocks strictly through rcc.h and configures pins via gpio.h.
  */
-#if !defined(STM32F746xx)
-#error "ws-hal-stm32f7 target build requires STM32F746xx"
+#if !defined(STM32F746xx) && !defined(STM32F767xx)
+#error "ws-hal-stm32f7 target build requires STM32F746xx or STM32F767xx"
 #endif
 
-#include "stm32f746xx.h"
+#include "stm32f7xx.h"
 
 #include <stddef.h>
 

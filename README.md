@@ -2,16 +2,17 @@
 
 STM32F7 per-peripheral HAL base library (`embedded_system_spec.md` §14, `embedded_c_tech_spec.md` §11.1).
 
-Register access lives **only** in `src/*.c` over CMSIS register definitions (`STM32F746xx`, verified against **DS10916 Rev 5**, **RM0385**, and **UM1907**). Every fallible API returns a `WS_ERROR_TYPE` value from `<ws/error/error.h>`.
+Register access lives **only** in `src/*.c` over CMSIS register definitions (`STM32F746xx` default or `STM32F767xx` via `-DWS_HAL_STM32F7_DEVICE=...`, verified against **DS10916 Rev 5**, **RM0385**, **UM1907**, **DS11532**, **RM0410**, and **UM1974**). Every fallible API returns a `WS_ERROR_TYPE` value from `<ws/error/error.h>`.
 
 ## Peripherals & API reference
 
 | Header | Target | Summary |
 |---|---|---|
-| `<ws/hal/stm32f7/rcc.h>` | `src/rcc.c` / `fake/rcc_fake.c` | Full clock-tree setup (HSI direct or HSE/HSI → PLL, Voltage Scale 1, Over-Drive >180 MHz, Flash wait states + ART, APB1/APB2 prescalers, `SystemCoreClock`), GPIO/peripheral clock enables, bus clock queries |
+| `<ws/hal/stm32f7/rcc.h>` | `src/rcc.c` / `fake/rcc_fake.c` | Full clock-tree setup (HSI direct or HSE/HSI → PLL, Voltage Scale 1, Over-Drive >180 MHz, Flash wait states + ART, APB1/APB2 prescalers, `SystemCoreClock`), GPIO/peripheral clock enables (`TIM2`, `USART1/3/6`, `SPI1/2`), bus clock queries |
 | `<ws/hal/stm32f7/gpio.h>` | `src/gpio.c` / `fake/gpio_fake.c` | Includes `rcc.h`; configures `OTYPER`/`OSPEEDR`/`PUPDR`/`AFR` before `MODER` (glitch-free AF switch); `ws_gpio_init/write/read/toggle` |
 | `<ws/hal/stm32f7/timebase.h>` | `src/timebase.c` / `fake/timebase_fake.c` | Includes `rcc.h`; 64-bit monotonic µs clock on **32-bit TIM2** (`TIM2_IRQHandler`, zero conflict with FreeRTOS `SysTick_Handler`) with wrap-race-free `ws_time_us()` and delays |
-| `<ws/hal/stm32f7/uart.h>` | `src/uart.c` / `fake/uart_fake.c` | Includes `gpio.h` + `timebase.h`; multi-instance `ws_uart_t` (`WS_UART_1`, `WS_UART_6`), clock via `rcc.h`, rounded BRR, bounded `ws_time_us()` TX timeouts, typed `WS_UART_NO_DATA` RX |
+| `<ws/hal/stm32f7/uart.h>` | `src/uart.c` / `fake/uart_fake.c` | Includes `gpio.h` + `timebase.h`; multi-instance `ws_uart_t` (`WS_UART_1`/`WS_UART_6` APB2, `WS_UART_3` APB1), clock via `rcc.h`, rounded BRR, bounded `ws_time_us()` TX timeouts, typed `WS_UART_NO_DATA` RX |
+| `<ws/hal/stm32f7/spi.h>` | `src/spi.c` / `fake/spi_fake.c` | Includes `gpio.h` + `timebase.h`; synchronous 8-bit master `WS_SPI_1` (APB2) / `WS_SPI_2` (APB1) with STM32F7 `FRXTH=1` + 8-bit `DR` access and bounded timeouts |
 | `<ws/hal/stm32f7/spi.h>` | `src/spi.c` / `fake/spi_fake.c` | Includes `gpio.h` + `timebase.h`; synchronous master `ws_spi_t` (`WS_SPI_1`, `WS_SPI_2`), Mode 0–3, automatic prescaler `<= max_hz`, optional MOSI/MISO, 8-bit `FRXTH` FIFO handling, bounded timeouts, OVR/MODF/FRE detection |
 
 ## Examples

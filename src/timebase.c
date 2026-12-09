@@ -6,11 +6,11 @@
  * TIM2_IRQHandler high-word extension for a true 64-bit monotonic counter.
  * SysTick_Handler is left completely untouched for FreeRTOS.
  */
-#if !defined(STM32F746xx)
-#error "ws-hal-stm32f7 target build requires STM32F746xx"
+#if !defined(STM32F746xx) && !defined(STM32F767xx)
+#error "ws-hal-stm32f7 target build requires STM32F746xx or STM32F767xx"
 #endif
 
-#include "stm32f746xx.h"
+#include "stm32f7xx.h"
 
 #include <stdbool.h>
 #include <stddef.h>
