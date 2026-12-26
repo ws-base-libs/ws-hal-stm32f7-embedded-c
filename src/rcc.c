@@ -383,3 +383,30 @@ uint32_t ws_rcc_apb1_tim_hz(void)
 {
     return (s_apb1_div == 1u) ? s_apb1_hz : (s_apb1_hz * 2u);
 }
+
+ws_reset_cause_t ws_rcc_take_reset_cause(void)
+{
+    const uint32_t csr = RCC->CSR;
+    RCC->CSR |= RCC_CSR_RMVF;
+
+    /* Every reset also pulls NRST low internally, so PINRSTF is only checked last. */
+    if ((csr & RCC_CSR_IWDGRSTF) != 0u) {
+        return WS_RESET_CAUSE_IWDG;
+    }
+    if ((csr & RCC_CSR_WWDGRSTF) != 0u) {
+        return WS_RESET_CAUSE_WWDG;
+    }
+    if ((csr & RCC_CSR_SFTRSTF) != 0u) {
+        return WS_RESET_CAUSE_SOFTWARE;
+    }
+    if ((csr & RCC_CSR_LPWRRSTF) != 0u) {
+        return WS_RESET_CAUSE_LOW_POWER;
+    }
+    if ((csr & (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF)) != 0u) {
+        return WS_RESET_CAUSE_POWER;
+    }
+    if ((csr & RCC_CSR_PINRSTF) != 0u) {
+        return WS_RESET_CAUSE_PIN;
+    }
+    return WS_RESET_CAUSE_UNKNOWN;
+}

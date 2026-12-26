@@ -58,6 +58,17 @@ typedef enum {
 
 #define WS_RCC_PERIPH_COUNT (WS_RCC_PERIPH_TIM7 + 1)
 
+/** @brief Why the MCU last reset (RCC_CSR flags, most specific first). */
+typedef enum {
+    WS_RESET_CAUSE_UNKNOWN = 0,
+    WS_RESET_CAUSE_POWER, /**< Power-on or brown-out. */
+    WS_RESET_CAUSE_PIN, /**< NRST pin (reset button, ST-Link). */
+    WS_RESET_CAUSE_SOFTWARE, /**< ws_system_reset(). */
+    WS_RESET_CAUSE_IWDG, /**< Independent watchdog expired. */
+    WS_RESET_CAUSE_WWDG, /**< Window watchdog expired. */
+    WS_RESET_CAUSE_LOW_POWER, /**< Illegal low-power entry. */
+} ws_reset_cause_t;
+
 /**
  * @brief Clock-tree configuration (frequencies & source as config inputs).
  *
@@ -87,6 +98,14 @@ uint32_t ws_rcc_apb2_hz(void);
 /** @brief APB1 timer kernel clock (PCLK1 when PPRE1=/1, else 2*PCLK1 per RM0385). */
 uint32_t ws_rcc_apb1_tim_hz(void);
 
+/**
+ * @brief Read the last reset cause and clear the hardware flags.
+ *
+ * Call once at boot and keep the result: a second call returns UNKNOWN. The flags
+ * survive resets until cleared, so an uncleared flag would misreport the next one.
+ */
+ws_reset_cause_t ws_rcc_take_reset_cause(void);
+
 #if defined(WS_HAL_STM32F7_HOST_FAKE)
 typedef struct {
     uint32_t hse_hz;
@@ -108,6 +127,7 @@ bool ws_rcc_fake_port_enabled(ws_gpio_port_t port);
 uint32_t ws_rcc_fake_port_enable_count(ws_gpio_port_t port);
 bool ws_rcc_fake_periph_enabled(ws_rcc_periph_t periph);
 void ws_rcc_fake_get_state(ws_rcc_fake_state_t *out);
+void ws_rcc_fake_set_reset_cause(ws_reset_cause_t cause);
 #endif /* WS_HAL_STM32F7_HOST_FAKE */
 
 #ifdef __cplusplus
