@@ -19,6 +19,8 @@ typedef struct {
     bool busy;
     bool timeout;
     bool bus_error;
+    void (*on_transfer)(void *ctx, uint32_t timeout_ms);
+    void *on_transfer_ctx;
 } s_spi_inst_fake_t;
 
 static s_spi_inst_fake_t s_spis[WS_SPI_INSTANCE_COUNT];
@@ -122,6 +124,9 @@ ws_spi_error_t ws_spi_transfer(ws_spi_t *spi, const uint8_t *tx, uint8_t *rx, si
     }
 
     s_spi_inst_fake_t *f = &s_spis[(unsigned)spi->instance];
+    if (f->on_transfer != NULL) {
+        f->on_transfer(f->on_transfer_ctx, timeout_ms);
+    }
     if (f->busy) {
         return WS_ERR(ws_spi_error_t, WS_SPI_BUSY, WS_SEVERITY_DEGRADED, "SPI busy (fake)",
                       "ws_spi.transfer");
@@ -173,6 +178,15 @@ ws_spi_error_t ws_spi_write(ws_spi_t *spi, const uint8_t *tx, size_t len, uint32
 void ws_spi_fake_reset(void)
 {
     (void)memset(s_spis, 0, sizeof(s_spis));
+}
+
+void ws_spi_fake_set_on_transfer(ws_spi_instance_t instance,
+                                 void (*hook)(void *ctx, uint32_t timeout_ms), void *ctx)
+{
+    if ((unsigned)instance < WS_SPI_INSTANCE_COUNT) {
+        s_spis[(unsigned)instance].on_transfer = hook;
+        s_spis[(unsigned)instance].on_transfer_ctx = ctx;
+    }
 }
 
 void ws_spi_fake_queue_rx(ws_spi_instance_t instance, const uint8_t *buf, size_t len)

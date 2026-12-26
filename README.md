@@ -14,6 +14,7 @@ Register access lives **only** in `src/*.c` over CMSIS register definitions (`ST
 | `<ws/hal/stm32f7/uart.h>` | `src/uart.c` / `fake/uart_fake.c` | Includes `gpio.h` + `timebase.h`; multi-instance `ws_uart_t` (`WS_UART_1`/`WS_UART_6` APB2, `WS_UART_3` APB1), clock via `rcc.h`, rounded BRR, bounded `ws_time_us()` TX timeouts, typed `WS_UART_NO_DATA` RX |
 | `<ws/hal/stm32f7/spi.h>` | `src/spi.c` / `fake/spi_fake.c` | Includes `gpio.h` + `timebase.h`; synchronous 8-bit master `WS_SPI_1` (APB2) / `WS_SPI_2` (APB1) with STM32F7 `FRXTH=1` + 8-bit `DR` access and bounded timeouts |
 | `<ws/hal/stm32f7/timer.h>` | `src/timer.c` / `fake/timer_fake.c` | Includes `rcc.h`; periodic basic timers `WS_TIMER_6` (`TIM6_DAC_IRQHandler`) / `WS_TIMER_7` (`TIM7_IRQHandler`) with zero-drift PSC/ARR derivation, Cortex-M7 UIF barrier, and default-off init |
+| `<ws/hal/stm32f7/io_spi.h>` | `src/io_spi.c` (target and fake) | Adapter for MCU-neutral component drivers. Link `ws-hal-stm32f7-io`; it exists only when `ws-io-embedded-c` is added before this library |
 | `<ws/hal/stm32f7/system.h>` | `src/system.c` / `fake/system_fake.c` | Nestable `ws_irq_save()` / `ws_irq_restore()` (PRIMASK) and `ws_system_reset()` |
 | `<ws/hal/stm32f7/iwdg.h>` | `src/iwdg.c` / `fake/iwdg_fake.c` | Independent watchdog, 1..32768 ms nominal; pair with `ws_rcc_take_reset_cause()` at boot |
 
@@ -29,12 +30,13 @@ Runnable host-fake examples live under `examples/`: `rcc_clocks.c`, `gpio_blink.
 - **UART:** `ws_uart_fake_reset`, `ws_uart_fake_take_output`, `ws_uart_fake_inject_rx`, `ws_uart_fake_set_tx_stall`
 - **System:** `ws_system_fake_reset`, `ws_system_fake_irq_masked`, `ws_system_fake_irq_save_count`, `ws_system_fake_reset_count`
 - **IWDG:** `ws_iwdg_fake_reset`, `ws_iwdg_fake_advance_ms`, `ws_iwdg_fake_get_state`
-- **SPI:** `ws_spi_fake_reset`, `ws_spi_fake_queue_rx`, `ws_spi_fake_take_tx`, `ws_spi_fake_set_busy`, `ws_spi_fake_set_timeout`, `ws_spi_fake_set_bus_error`, `ws_spi_fake_transfer_count`, `ws_spi_fake_actual_hz`
+- **SPI:** `ws_spi_fake_reset`, `ws_spi_fake_set_on_transfer`, `ws_spi_fake_queue_rx`, `ws_spi_fake_take_tx`, `ws_spi_fake_set_busy`, `ws_spi_fake_set_timeout`, `ws_spi_fake_set_bus_error`, `ws_spi_fake_transfer_count`, `ws_spi_fake_actual_hz`
 
 ## Build & test (standalone)
 
 ```sh
-cmake -S . -B build -G Ninja -DWS_ERROR_DIR=/path/to/ws-error-embedded-c
+cmake -S . -B build -G Ninja -DWS_ERROR_DIR=/path/to/ws-error-embedded-c \
+    -DWS_IO_DIR=/path/to/ws-io-embedded-c   # optional, builds and tests the driver adapters
 cmake --build build && ctest --test-dir build --output-on-failure
 ```
 

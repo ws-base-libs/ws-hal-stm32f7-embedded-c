@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 # ws-hal-stm32f7-embedded-c — STM32F7 HAL base library (rcc, gpio, timebase, uart, spi, timer, system, iwdg).
 project(ws-hal-stm32f7-embedded-c
-    VERSION 0.5.0
+    VERSION 0.6.0
     DESCRIPTION "ws HAL base library for STM32F7: rcc + gpio + timebase + uart + spi + timer + system + iwdg"
     LANGUAGES C)
 
@@ -115,6 +115,18 @@ target_include_directories(ws-hal-stm32f7-embedded-c
         $<INSTALL_INTERFACE:include>)
 target_compile_options(ws-hal-stm32f7-embedded-c PRIVATE ${WS_HAL_WARNING_FLAGS})
 
+# Optional: adapters that let MCU-neutral component drivers use this HAL. Needs ws-io-embedded-c,
+# added by the parent project before this library, or given as WS_IO_DIR in a standalone build.
+set(WS_IO_DIR "" CACHE PATH "Path to a ws-io-embedded-c checkout (optional, standalone builds)")
+if(NOT TARGET ws-io-embedded-c AND EXISTS "${WS_IO_DIR}/CMakeLists.txt")
+    add_subdirectory("${WS_IO_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/_deps/ws-io-embedded-c")
+endif()
+if(TARGET ws-io-embedded-c)
+    add_library(ws-hal-stm32f7-io STATIC src/io_spi.c)
+    target_link_libraries(ws-hal-stm32f7-io PUBLIC ws-hal-stm32f7-embedded-c ws-io-embedded-c)
+    target_compile_options(ws-hal-stm32f7-io PRIVATE ${WS_HAL_WARNING_FLAGS})
+endif()
+
 if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
     include(CTest)
     if(BUILD_TESTING)
@@ -125,6 +137,13 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
             add_test(NAME ${_unit}_test COMMAND ${_unit}_test)
             set_tests_properties(${_unit}_test PROPERTIES TIMEOUT 10)
         endforeach()
+        if(TARGET ws-hal-stm32f7-io)
+            add_executable(io_spi_test tests/io_spi_test.c)
+            target_link_libraries(io_spi_test PRIVATE ws-hal-stm32f7-io)
+            target_compile_options(io_spi_test PRIVATE ${WS_HAL_WARNING_FLAGS})
+            add_test(NAME io_spi_test COMMAND io_spi_test)
+            set_tests_properties(io_spi_test PROPERTIES TIMEOUT 10)
+        endif()
         foreach(_ex rcc_clocks gpio_blink timebase_delay uart_hello spi_transfer timer_periodic watchdog)
             add_executable(${_ex}_example examples/${_ex}.c)
             target_link_libraries(${_ex}_example PRIVATE ws-hal-stm32f7-embedded-c)

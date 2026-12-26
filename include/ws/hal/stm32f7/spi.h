@@ -85,6 +85,10 @@ ws_spi_error_t ws_spi_write(ws_spi_t *spi, const uint8_t *tx, size_t len, uint32
 
 #if defined(WS_HAL_STM32F7_HOST_FAKE)
 void ws_spi_fake_reset(void);
+/** @brief Call @p hook at the start of every transfer, e.g. to check chip select. NULL removes it.
+ */
+void ws_spi_fake_set_on_transfer(ws_spi_instance_t instance,
+                                 void (*hook)(void *ctx, uint32_t timeout_ms), void *ctx);
 void ws_spi_fake_queue_rx(ws_spi_instance_t instance, const uint8_t *buf, size_t len);
 size_t ws_spi_fake_take_tx(ws_spi_instance_t instance, uint8_t *buf, size_t len);
 void ws_spi_fake_set_busy(ws_spi_instance_t instance, bool busy);
