@@ -115,17 +115,16 @@ target_include_directories(ws-hal-stm32f7-embedded-c
         $<INSTALL_INTERFACE:include>)
 target_compile_options(ws-hal-stm32f7-embedded-c PRIVATE ${WS_HAL_WARNING_FLAGS})
 
-# Optional: adapters that let MCU-neutral component drivers use this HAL. Needs ws-io-embedded-c,
-# added by the parent project before this library, or given as WS_IO_DIR in a standalone build.
+# Optional: adapters that let MCU-neutral component drivers use this HAL. The target always exists
+# but is only built when something links it, so the parent project may add ws-io-embedded-c before
+# or after this library, or not at all. WS_IO_DIR is for standalone builds.
 set(WS_IO_DIR "" CACHE PATH "Path to a ws-io-embedded-c checkout (optional, standalone builds)")
 if(NOT TARGET ws-io-embedded-c AND EXISTS "${WS_IO_DIR}/CMakeLists.txt")
     add_subdirectory("${WS_IO_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/_deps/ws-io-embedded-c")
 endif()
-if(TARGET ws-io-embedded-c)
-    add_library(ws-hal-stm32f7-io STATIC src/io_spi.c)
-    target_link_libraries(ws-hal-stm32f7-io PUBLIC ws-hal-stm32f7-embedded-c ws-io-embedded-c)
-    target_compile_options(ws-hal-stm32f7-io PRIVATE ${WS_HAL_WARNING_FLAGS})
-endif()
+add_library(ws-hal-stm32f7-io STATIC EXCLUDE_FROM_ALL src/io_spi.c)
+target_link_libraries(ws-hal-stm32f7-io PUBLIC ws-hal-stm32f7-embedded-c ws-io-embedded-c)
+target_compile_options(ws-hal-stm32f7-io PRIVATE ${WS_HAL_WARNING_FLAGS})
 
 if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
     include(CTest)
@@ -137,7 +136,7 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
             add_test(NAME ${_unit}_test COMMAND ${_unit}_test)
             set_tests_properties(${_unit}_test PROPERTIES TIMEOUT 10)
         endforeach()
-        if(TARGET ws-hal-stm32f7-io)
+        if(TARGET ws-io-embedded-c)
             add_executable(io_spi_test tests/io_spi_test.c)
             target_link_libraries(io_spi_test PRIVATE ws-hal-stm32f7-io)
             target_compile_options(io_spi_test PRIVATE ${WS_HAL_WARNING_FLAGS})
@@ -167,9 +166,18 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
             endif()
         endforeach()
 
+        set(_ws_cross_srcs rcc gpio timebase uart spi timer system iwdg)
+        if(TARGET ws-io-embedded-c)
+            list(APPEND _ws_cross_srcs io_spi)
+            get_target_property(_ws_io_incs ws-io-embedded-c INTERFACE_INCLUDE_DIRECTORIES)
+            foreach(_dir IN LISTS _ws_io_incs)
+                list(APPEND _ws_cross_incs "-I${_dir}")
+            endforeach()
+        endif()
+
         set(_ws_cross_objs)
         foreach(_dev STM32F746xx STM32F767xx)
-            foreach(_src rcc gpio timebase uart spi timer system iwdg)
+            foreach(_src IN LISTS _ws_cross_srcs)
                 set(_obj "${_ws_cross_out}/${_dev}/${_src}.o")
                 add_custom_command(
                     OUTPUT "${_obj}"
@@ -190,6 +198,7 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
                             "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/timer.h"
                             "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/system.h"
                             "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/iwdg.h"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/io_spi.h"
                     COMMENT "ws-hal-stm32f7 cross-check (${_dev}): src/${_src}.c (Cortex-M7 fpv5-sp-d16)"
                     VERBATIM)
                 list(APPEND _ws_cross_objs "${_obj}")

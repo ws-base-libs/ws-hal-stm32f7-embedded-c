@@ -6,8 +6,8 @@
  * drivers expect. Several chips can share a bus: give each its own ws_spi_io_t and pin. They
  * share the bus settings too, so pick a speed and SPI mode every chip on it accepts.
  *
- * Built as the separate target ws-hal-stm32f7-io, and only when ws-io-embedded-c is present, so
- * projects that do not use component drivers need no extra dependency.
+ * Link the separate target ws-hal-stm32f7-io to use it. It is only built when linked, and only
+ * then needs ws-io-embedded-c, so other projects have no extra dependency.
  *
  * Not reentrant: all chips on one bus must be used from a single task, or behind a lock.
  */

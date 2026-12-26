@@ -23,6 +23,13 @@ static void check(int cond, const char *desc)
 static const ws_gpio_t k_cs_a = { .port = WS_GPIO_PORT_D, .pin = 14u };
 static const ws_gpio_t k_cs_b = { .port = WS_GPIO_PORT_D, .pin = 15u };
 
+static uint32_t edges(ws_gpio_t pin)
+{
+    ws_gpio_fake_pin_state_t st = { 0 };
+    (void)ws_gpio_fake_get_pin_state(pin.port, pin.pin, &st);
+    return st.rising_edges + st.falling_edges;
+}
+
 static bool level(ws_gpio_t pin)
 {
     ws_gpio_fake_pin_state_t st = { 0 };
@@ -83,10 +90,12 @@ int main(void)
     check(WS_OK(ws_spi_io_init(&io_a, &bus, k_cs_a, &a)), "chip A");
     check(WS_OK(ws_spi_io_init(&io_b, &bus, k_cs_b, &b)), "chip B");
     check(level(k_cs_a) && level(k_cs_b), "both chip selects idle high");
+    check(edges(k_cs_a) == 1u, "chip select went straight to high during init");
 
     /* Command header, then data: one chip-select assertion around both. */
     watch_t w = { .cost_us = 3000u };
     ws_spi_fake_set_on_transfer(WS_SPI_1, on_transfer, &w);
+    const uint32_t edges_before = edges(k_cs_a);
     const uint8_t header[2] = { 0x03u, 0x10u };
     const uint8_t scripted[5] = { 0xEEu, 0xEEu, 1u, 2u, 3u };
     uint8_t data[3] = { 0 };
@@ -101,6 +110,7 @@ int main(void)
     check(w.transfers == 2u && w.a_low == 2u && w.b_low == 0u, "only chip A was selected");
     check(w.last_timeout_ms == 7u, "second segment gets the time that is left");
     check(level(k_cs_a), "chip A released");
+    check(edges(k_cs_a) - edges_before == 2u, "selected once and released once, no gap between");
 
     /* The timeout is for the whole transaction. */
     w = (watch_t){ .cost_us = 6000u };

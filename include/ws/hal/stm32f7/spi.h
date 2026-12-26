@@ -96,6 +96,7 @@ void ws_spi_fake_set_timeout(ws_spi_instance_t instance, bool timeout);
 void ws_spi_fake_set_bus_error(ws_spi_instance_t instance, bool bus_error);
 uint32_t ws_spi_fake_transfer_count(ws_spi_instance_t instance);
 uint32_t ws_spi_fake_actual_hz(ws_spi_instance_t instance);
+ws_spi_mode_t ws_spi_fake_mode(ws_spi_instance_t instance);
 #endif /* WS_HAL_STM32F7_HOST_FAKE */
 
 #ifdef __cplusplus

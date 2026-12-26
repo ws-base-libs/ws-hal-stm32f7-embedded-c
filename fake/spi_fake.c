@@ -15,6 +15,7 @@ typedef struct {
     uint8_t tx[WS_SPI_FAKE_BUF_CAP];
     size_t tx_len;
     uint32_t actual_hz;
+    ws_spi_mode_t mode;
     uint32_t transfer_count;
     bool busy;
     bool timeout;
@@ -105,6 +106,7 @@ ws_spi_error_t ws_spi_init(ws_spi_t *spi, const ws_spi_cfg_t *cfg)
     }
 
     s_spis[(unsigned)cfg->instance].actual_hz = actual_hz;
+    s_spis[(unsigned)cfg->instance].mode = cfg->mode;
     spi->instance = cfg->instance;
     spi->actual_hz = actual_hz;
     spi->initialized = true;
@@ -250,4 +252,10 @@ uint32_t ws_spi_fake_transfer_count(ws_spi_instance_t instance)
 uint32_t ws_spi_fake_actual_hz(ws_spi_instance_t instance)
 {
     return ((unsigned)instance < WS_SPI_INSTANCE_COUNT) ? s_spis[(unsigned)instance].actual_hz : 0u;
+}
+
+ws_spi_mode_t ws_spi_fake_mode(ws_spi_instance_t instance)
+{
+    return ((unsigned)instance < WS_SPI_INSTANCE_COUNT) ? s_spis[(unsigned)instance].mode
+                                                        : WS_SPI_MODE_0;
 }

@@ -63,7 +63,10 @@ ws_gpio_error_t ws_gpio_write(ws_gpio_t *pin, bool level)
     if (WS_FAILED(err)) {
         return err;
     }
-    s_gpio.pins[(unsigned)pin->port][pin->pin].level = level;
+    ws_gpio_fake_pin_state_t *st = &s_gpio.pins[(unsigned)pin->port][pin->pin];
+    st->rising_edges += (level && !st->level) ? 1u : 0u;
+    st->falling_edges += (!level && st->level) ? 1u : 0u;
+    st->level = level;
     return WS_ERR_OK(ws_gpio_error_t);
 }
 

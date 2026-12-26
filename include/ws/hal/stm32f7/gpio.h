@@ -73,6 +73,8 @@ typedef struct {
     ws_gpio_pull_t pull;
     ws_gpio_speed_t speed;
     uint8_t af;
+    uint32_t rising_edges; /**< LOW-to-HIGH writes since the last fake reset. */
+    uint32_t falling_edges; /**< HIGH-to-LOW writes since the last fake reset. */
 } ws_gpio_fake_pin_state_t;
 
 void ws_gpio_fake_reset(void);
