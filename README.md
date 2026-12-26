@@ -51,3 +51,7 @@ Target cross-check compiles `src/*.c` with `-mcpu=cortex-m7 -mthumb -mfpu=fpv5-s
 - **IWDG accuracy:** the LSI spans 17..47 kHz, so a 1000 ms setting expires after roughly 0.7..1.9 s.
 - **IWDG and debuggers:** OpenOCD freezes the IWDG while the core is halted, so it does not protect outputs during a debug halt.
 - **STM32F7 SPI 8-bit FIFO packing:** Unlike STM32F4, STM32F7 SPI carries a 32-bit FIFO with programmable data size (`CR2.DS=7`) and RX threshold (`CR2.FRXTH=1`). `src/spi.c` accesses `SPIx->DR` strictly through `*(volatile uint8_t *)&regs->DR` so each write shifts one byte instead of packing two (RM0385 §33.5.9).
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
