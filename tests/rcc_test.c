@@ -52,10 +52,8 @@ int main(void)
     err = ws_rcc_init(&k_nucleo_cfg);
     check(WS_OK(err), "216 MHz NUCLEO-F767ZI clock init ok");
     ws_rcc_fake_get_state(&st);
-    check(st.pll_m == 8u && st.pll_n == 432u && st.pll_p == 2u,
-          "NUCLEO PLL M=8 N=432 P=2 derived");
-    check(st.apb1_prescaler == 4u && st.apb2_prescaler == 2u,
-          "NUCLEO APB1 /4 and APB2 /2 derived");
+    check(st.pll_m == 8u && st.pll_n == 432u && st.pll_p == 2u, "NUCLEO PLL M=8 N=432 P=2 derived");
+    check(st.apb1_prescaler == 4u && st.apb2_prescaler == 2u, "NUCLEO APB1 /4 and APB2 /2 derived");
     check(st.flash_ws == 7u && st.overdrive, "NUCLEO 7 Flash WS and Over-Drive enabled");
     check(ws_rcc_apb1_tim_hz() == 108000000u, "NUCLEO APB1 timer clock is 108 MHz");
 
@@ -103,6 +101,10 @@ int main(void)
     check(ws_rcc_fake_periph_enabled(WS_RCC_PERIPH_TIM7), "TIM7 clock active");
     check(ws_rcc_enable_periph((ws_rcc_periph_t)99).code == WS_RCC_BAD_PERIPH,
           "bad periph rejected");
+
+    ws_rcc_fake_set_reset_cause(WS_RESET_CAUSE_IWDG);
+    check(ws_rcc_take_reset_cause() == WS_RESET_CAUSE_IWDG, "reset cause reported");
+    check(ws_rcc_take_reset_cause() == WS_RESET_CAUSE_UNKNOWN, "reset cause cleared by the read");
 
     printf("rcc_test: %d checks, %d failures: %s\n", s_checks, s_failures,
            s_failures == 0 ? "PASS" : "FAIL");

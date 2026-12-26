@@ -1,0 +1,35 @@
+name: ci
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: actions/checkout@v4
+        with:
+          repository: ws-base-libs/ws-error-embedded-c
+          ref: v0.1.0
+          path: ws-error
+      - uses: actions/checkout@v4
+        with:
+          repository: STMicroelectronics/cmsis_device_f7
+          ref: v1.2.10
+          path: cmsis-device
+      - uses: actions/checkout@v4
+        with:
+          repository: ARM-software/CMSIS_6
+          ref: v6.4.0
+          path: cmsis
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - run: cmake -S src -B build -G Ninja -DWS_ERROR_DIR="$GITHUB_WORKSPACE/ws-error" -DCMSIS_INCLUDE_DIRS="$GITHUB_WORKSPACE/cmsis-device/Include;$GITHUB_WORKSPACE/cmsis/CMSIS/Core/Include"
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure --no-tests=error
+

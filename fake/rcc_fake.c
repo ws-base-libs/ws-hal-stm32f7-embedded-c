@@ -22,6 +22,7 @@ static struct {
     bool port_enabled[WS_GPIO_PORT_COUNT];
     uint32_t port_enable_count[WS_GPIO_PORT_COUNT];
     bool periph_enabled[WS_RCC_PERIPH_COUNT];
+    ws_reset_cause_t reset_cause;
 } s_rcc = {
     .st =
         {
@@ -189,4 +190,16 @@ void ws_rcc_fake_get_state(ws_rcc_fake_state_t *out)
     if (out != NULL) {
         *out = s_rcc.st;
     }
+}
+
+ws_reset_cause_t ws_rcc_take_reset_cause(void)
+{
+    const ws_reset_cause_t cause = s_rcc.reset_cause;
+    s_rcc.reset_cause = WS_RESET_CAUSE_UNKNOWN;
+    return cause;
+}
+
+void ws_rcc_fake_set_reset_cause(ws_reset_cause_t cause)
+{
+    s_rcc.reset_cause = cause;
 }
