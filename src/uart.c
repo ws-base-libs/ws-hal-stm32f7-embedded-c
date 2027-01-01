@@ -17,19 +17,9 @@
 
 #include <ws/hal/stm32f7/uart.h>
 
-static USART_TypeDef *s_usart_regs(ws_uart_instance_t inst)
-{
-    switch (inst) {
-    case WS_UART_1:
-        return USART1;
-    case WS_UART_3:
-        return USART3;
-    case WS_UART_6:
-        return USART6;
-    default:
-        return NULL;
-    }
-}
+#include "uart_internal.h"
+
+ws_uart_slot_t ws_uart_slots[WS_UART_INSTANCE_COUNT];
 
 static ws_rcc_periph_t s_usart_rcc_periph(ws_uart_instance_t inst)
 {
@@ -107,13 +97,20 @@ ws_uart_error_t ws_uart_init(ws_uart_t *uart, const ws_uart_cfg_t *cfg)
                       "RCC failed to enable USART", "ws_uart.init");
     }
 
-    USART_TypeDef *regs = s_usart_regs(cfg->instance);
+    USART_TypeDef *regs = ws_uart_regs(cfg->instance);
+    const IRQn_Type irqn = ws_uart_irqn(cfg->instance);
+    NVIC_DisableIRQ(irqn);
+    __DSB();
+    __ISB();
+    ws_uart_slots[cfg->instance].buffered = false;
     regs->CR1 = 0u;
     regs->CR2 = 0u;
     regs->CR3 = 0u;
     regs->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NCF | USART_ICR_PECF;
+    (void)regs->CR1; /* the switch-off must have reached the USART before the NVIC is cleared */
     regs->BRR = div;
     regs->CR1 = USART_CR1_UE | USART_CR1_TE | USART_CR1_RE;
+    NVIC_ClearPendingIRQ(irqn);
 
     uart->instance = cfg->instance;
     uart->initialized = true;
@@ -134,7 +131,7 @@ ws_uart_error_t ws_uart_write(ws_uart_t *uart, const uint8_t *buf, size_t len, u
         return WS_ERR_OK(ws_uart_error_t);
     }
 
-    USART_TypeDef *regs = s_usart_regs(uart->instance);
+    USART_TypeDef *regs = ws_uart_regs(uart->instance);
     if (regs == NULL) {
         return WS_ERR(ws_uart_error_t, WS_UART_BAD_CONFIG, WS_SEVERITY_RECOVERABLE,
                       "unknown UART instance", "ws_uart.write");
@@ -144,15 +141,29 @@ ws_uart_error_t ws_uart_write(ws_uart_t *uart, const uint8_t *buf, size_t len, u
     const uint64_t budget_us = (uint64_t)timeout_ms * 1000ULL;
     size_t written = 0u;
 
+    /* Buffered mode: take over from the ISR and send what is queued first. */
+    ws_uart_ring_t *queued = ws_uart_is_buffered(uart) ? &ws_uart_slots[uart->instance].tx : NULL;
+    if (queued != NULL) {
+        ws_uart_set_txe_irq(regs, false);
+    }
+
     while (written < len) {
         while ((regs->ISR & USART_ISR_TXE) == 0u) {
             if ((ws_time_us() - start) >= budget_us) {
                 if (out_written != NULL) {
                     *out_written = written;
                 }
+                if (queued != NULL && !ws_uart_ring_is_empty(queued)) {
+                    ws_uart_set_txe_irq(regs, true);
+                }
                 return WS_ERR(ws_uart_error_t, WS_UART_TIMEOUT, WS_SEVERITY_DEGRADED,
                               "UART TXE wait timed out", "ws_uart.write");
             }
+        }
+        uint8_t queued_byte = 0u;
+        if (queued != NULL && ws_uart_ring_take(queued, &queued_byte)) {
+            regs->TDR = queued_byte;
+            continue;
         }
         regs->TDR = (uint32_t)buf[written];
         ++written;
@@ -193,10 +204,17 @@ ws_uart_error_t ws_uart_read_byte(ws_uart_t *uart, uint8_t *out)
         return WS_ERR(ws_uart_error_t, WS_UART_BAD_CONFIG, WS_SEVERITY_RECOVERABLE,
                       "invalid UART handle or NULL out", "ws_uart.read_byte");
     }
-    USART_TypeDef *regs = s_usart_regs(uart->instance);
+    USART_TypeDef *regs = ws_uart_regs(uart->instance);
     if (regs == NULL) {
         return WS_ERR(ws_uart_error_t, WS_UART_BAD_CONFIG, WS_SEVERITY_RECOVERABLE,
                       "unknown UART instance", "ws_uart.read_byte");
+    }
+    if (ws_uart_is_buffered(uart)) {
+        if (ws_uart_ring_take(&ws_uart_slots[uart->instance].rx, out)) {
+            return WS_ERR_OK(ws_uart_error_t);
+        }
+        return WS_ERR(ws_uart_error_t, WS_UART_NO_DATA, WS_SEVERITY_RECOVERABLE, "UART RX empty",
+                      "ws_uart.read_byte");
     }
     const uint32_t isr = regs->ISR;
     const uint32_t rx_err_mask = USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE | USART_ISR_PE;

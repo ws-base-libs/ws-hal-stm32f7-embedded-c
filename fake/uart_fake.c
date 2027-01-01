@@ -4,9 +4,12 @@
  */
 #include <string.h>
 
+#include <ws/hal/stm32f7/system.h>
 #include <ws/hal/stm32f7/uart.h>
 
-#define WS_UART_FAKE_OUTPUT_CAP 512u
+#include "../src/uart_ring.h"
+
+#define WS_UART_FAKE_OUTPUT_CAP 4096u
 #define WS_UART_FAKE_RX_CAP 256u
 
 typedef struct {
@@ -21,6 +24,49 @@ typedef struct {
 } s_uart_inst_fake_t;
 
 static s_uart_inst_fake_t s_uarts[WS_UART_INSTANCE_COUNT];
+
+typedef struct {
+    bool buffered;
+    ws_uart_ring_t rx;
+    ws_uart_ring_t tx;
+    uint32_t rx_lost;
+} s_uart_slot_t;
+
+static s_uart_slot_t s_slots[WS_UART_INSTANCE_COUNT];
+
+static bool s_is_buffered(const ws_uart_t *uart)
+{
+    return uart != NULL && uart->initialized && (unsigned)uart->instance < WS_UART_INSTANCE_COUNT &&
+           s_slots[uart->instance].buffered;
+}
+
+static void s_put_output(s_uart_inst_fake_t *f, uint8_t byte)
+{
+    if (f->output_len < WS_UART_FAKE_OUTPUT_CAP) {
+        f->output[f->output_len] = byte;
+        f->output_len += 1u;
+    }
+}
+
+static void s_drain_tx(ws_uart_instance_t inst);
+
+/** The send interrupt: does not run while interrupts are masked. */
+static void s_tx_irq(ws_uart_instance_t inst)
+{
+    if (!ws_system_fake_irq_masked()) {
+        s_drain_tx(inst);
+    }
+}
+
+/** Send what is queued. The fake line is infinitely fast, unless it is stalled. */
+static void s_drain_tx(ws_uart_instance_t inst)
+{
+    uint8_t byte = 0u;
+    while (s_slots[inst].buffered && !s_uarts[inst].tx_stall &&
+           ws_uart_ring_take(&s_slots[inst].tx, &byte)) {
+        s_put_output(&s_uarts[inst], byte);
+    }
+}
 
 static ws_rcc_periph_t s_usart_rcc_periph(ws_uart_instance_t inst)
 {
@@ -84,9 +130,74 @@ ws_uart_error_t ws_uart_init(ws_uart_t *uart, const ws_uart_cfg_t *cfg)
 
     s_uarts[(unsigned)cfg->instance].rx_overrun = false;
     s_uarts[(unsigned)cfg->instance].rx_error = false;
+    s_slots[cfg->instance].buffered = false;
     uart->instance = cfg->instance;
     uart->initialized = true;
     return WS_ERR_OK(ws_uart_error_t);
+}
+
+ws_uart_error_t ws_uart_start_buffered(ws_uart_t *uart, const ws_uart_buffers_t *buffers)
+{
+    if (uart == NULL || !uart->initialized || (unsigned)uart->instance >= WS_UART_INSTANCE_COUNT ||
+        buffers == NULL || buffers->rx_buf == NULL || buffers->rx_size < 2u ||
+        buffers->tx_buf == NULL || buffers->tx_size < 2u) {
+        return WS_ERR(ws_uart_error_t, WS_UART_BAD_CONFIG, WS_SEVERITY_RECOVERABLE,
+                      "invalid UART handle or buffers", "ws_uart.start_buffered");
+    }
+    const uintptr_t rx_at = (uintptr_t)buffers->rx_buf;
+    const uintptr_t tx_at = (uintptr_t)buffers->tx_buf;
+    if ((rx_at <= tx_at) ? (tx_at - rx_at < buffers->rx_size) :
+                           (rx_at - tx_at < buffers->tx_size)) {
+        return WS_ERR(ws_uart_error_t, WS_UART_BAD_CONFIG, WS_SEVERITY_RECOVERABLE,
+                      "UART buffers overlap", "ws_uart.start_buffered");
+    }
+    s_uart_slot_t *slot = &s_slots[uart->instance];
+    ws_uart_ring_init(&slot->rx, buffers->rx_buf, buffers->rx_size);
+    ws_uart_ring_init(&slot->tx, buffers->tx_buf, buffers->tx_size);
+    slot->rx_lost = 0u;
+    slot->buffered = true;
+    return WS_ERR_OK(ws_uart_error_t);
+}
+
+size_t ws_uart_read(ws_uart_t *uart, uint8_t *buf, size_t cap)
+{
+    if (!s_is_buffered(uart) || buf == NULL) {
+        return 0u;
+    }
+    size_t n = 0u;
+    while (n < cap && ws_uart_ring_take(&s_slots[uart->instance].rx, &buf[n])) {
+        n += 1u;
+    }
+    return n;
+}
+
+ws_uart_error_t ws_uart_send(ws_uart_t *uart, const uint8_t *buf, size_t len)
+{
+    if (!s_is_buffered(uart) || (buf == NULL && len > 0u)) {
+        return WS_ERR(ws_uart_error_t, WS_UART_BAD_CONFIG, WS_SEVERITY_RECOVERABLE,
+                      "UART not in buffered mode, or NULL data", "ws_uart.send");
+    }
+    s_uart_slot_t *slot = &s_slots[uart->instance];
+    s_tx_irq(uart->instance); /* one that was held back by a mask has run by now */
+    if (ws_uart_ring_free(&slot->tx) < len) {
+        return WS_ERR(ws_uart_error_t, WS_UART_TX_FULL, WS_SEVERITY_DEGRADED,
+                      "UART send buffer full", "ws_uart.send");
+    }
+    for (size_t i = 0u; i < len; ++i) {
+        (void)ws_uart_ring_put(&slot->tx, buf[i]);
+    }
+    s_tx_irq(uart->instance);
+    return WS_ERR_OK(ws_uart_error_t);
+}
+
+uint32_t ws_uart_take_rx_lost(ws_uart_t *uart)
+{
+    if (!s_is_buffered(uart)) {
+        return 0u;
+    }
+    const uint32_t lost = s_slots[uart->instance].rx_lost;
+    s_slots[uart->instance].rx_lost = 0u;
+    return lost;
 }
 
 ws_uart_error_t ws_uart_write(ws_uart_t *uart, const uint8_t *buf, size_t len, uint32_t timeout_ms,
@@ -111,11 +222,9 @@ ws_uart_error_t ws_uart_write(ws_uart_t *uart, const uint8_t *buf, size_t len, u
                       "UART TX stalled (fake)", "ws_uart.write");
     }
 
+    s_drain_tx(uart->instance);
     for (size_t i = 0u; i < len; ++i) {
-        if (f->output_len < WS_UART_FAKE_OUTPUT_CAP) {
-            f->output[f->output_len] = buf[i];
-            f->output_len += 1u;
-        }
+        s_put_output(f, buf[i]);
     }
     if (out_written != NULL) {
         *out_written = len;
@@ -142,6 +251,13 @@ ws_uart_error_t ws_uart_read_byte(ws_uart_t *uart, uint8_t *out)
         out == NULL) {
         return WS_ERR(ws_uart_error_t, WS_UART_BAD_CONFIG, WS_SEVERITY_RECOVERABLE,
                       "invalid UART handle or NULL out", "ws_uart.read_byte");
+    }
+    if (s_is_buffered(uart)) {
+        if (ws_uart_ring_take(&s_slots[uart->instance].rx, out)) {
+            return WS_ERR_OK(ws_uart_error_t);
+        }
+        return WS_ERR(ws_uart_error_t, WS_UART_NO_DATA, WS_SEVERITY_RECOVERABLE, "UART RX empty",
+                      "ws_uart.read_byte");
     }
     s_uart_inst_fake_t *f = &s_uarts[(unsigned)uart->instance];
     if (f->rx_overrun || f->rx_error) {
@@ -179,6 +295,9 @@ ws_uart_error_t ws_uart_read_byte(ws_uart_t *uart, uint8_t *out)
 void ws_uart_fake_reset(void)
 {
     (void)memset(s_uarts, 0, sizeof(s_uarts));
+    for (size_t i = 0u; i < WS_UART_INSTANCE_COUNT; ++i) {
+        s_slots[i].buffered = false;
+    }
 }
 
 size_t ws_uart_fake_take_output(ws_uart_instance_t instance, uint8_t *buf, size_t len)
@@ -187,6 +306,7 @@ size_t ws_uart_fake_take_output(ws_uart_instance_t instance, uint8_t *buf, size_
         return 0u;
     }
     s_uart_inst_fake_t *f = &s_uarts[(unsigned)instance];
+    s_tx_irq(instance);
     const size_t n = (len < f->output_len) ? len : f->output_len;
     (void)memcpy(buf, f->output, n);
     (void)memmove(f->output, f->output + n, f->output_len - n);
@@ -197,6 +317,13 @@ size_t ws_uart_fake_take_output(ws_uart_instance_t instance, uint8_t *buf, size_
 void ws_uart_fake_inject_rx(ws_uart_instance_t instance, const uint8_t *buf, size_t len)
 {
     if ((unsigned)instance >= WS_UART_INSTANCE_COUNT || buf == NULL) {
+        return;
+    }
+    s_uart_slot_t *slot = &s_slots[instance];
+    if (slot->buffered) {
+        for (size_t i = 0u; i < len; ++i) {
+            slot->rx_lost += ws_uart_ring_put(&slot->rx, buf[i]) ? 0u : 1u;
+        }
         return;
     }
     s_uart_inst_fake_t *f = &s_uarts[(unsigned)instance];
@@ -212,14 +339,16 @@ void ws_uart_fake_inject_rx(ws_uart_instance_t instance, const uint8_t *buf, siz
 void ws_uart_fake_inject_overrun(ws_uart_instance_t instance)
 {
     if ((unsigned)instance < WS_UART_INSTANCE_COUNT) {
-        s_uarts[(unsigned)instance].rx_overrun = true;
+        s_uarts[(unsigned)instance].rx_overrun = !s_slots[instance].buffered;
+        s_slots[instance].rx_lost += 1u;
     }
 }
 
 void ws_uart_fake_inject_rx_error(ws_uart_instance_t instance)
 {
     if ((unsigned)instance < WS_UART_INSTANCE_COUNT) {
-        s_uarts[(unsigned)instance].rx_error = true;
+        s_uarts[(unsigned)instance].rx_error = !s_slots[instance].buffered;
+        s_slots[instance].rx_lost += 1u;
     }
 }
 
@@ -227,5 +356,6 @@ void ws_uart_fake_set_tx_stall(ws_uart_instance_t instance, bool stall)
 {
     if ((unsigned)instance < WS_UART_INSTANCE_COUNT) {
         s_uarts[(unsigned)instance].tx_stall = stall;
+        s_tx_irq(instance);
     }
 }

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 # ws-hal-stm32f7-embedded-c — STM32F7 HAL base library (rcc, gpio, timebase, uart, spi, timer, system, iwdg).
 project(ws-hal-stm32f7-embedded-c
-    VERSION 0.6.0
+    VERSION 0.7.0
     DESCRIPTION "ws HAL base library for STM32F7: rcc + gpio + timebase + uart + spi + timer + system + iwdg"
     LANGUAGES C)
 
@@ -99,6 +99,7 @@ else()
         src/gpio.c
         src/timebase.c
         src/uart.c
+        src/uart_buffered.c
         src/spi.c
         src/timer.c
         src/system.c
@@ -166,7 +167,7 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
             endif()
         endforeach()
 
-        set(_ws_cross_srcs rcc gpio timebase uart spi timer system iwdg)
+        set(_ws_cross_srcs rcc gpio timebase uart uart_buffered spi timer system iwdg)
         if(TARGET ws-io-embedded-c)
             list(APPEND _ws_cross_srcs io_spi)
             get_target_property(_ws_io_incs ws-io-embedded-c INTERFACE_INCLUDE_DIRECTORIES)
@@ -190,6 +191,8 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND WS_HAL_STM32F7_USE_FAKE)
                         -c "${CMAKE_CURRENT_SOURCE_DIR}/src/${_src}.c"
                         -o "${_obj}"
                     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/${_src}.c"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/src/uart_ring.h"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/src/uart_internal.h"
                             "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/rcc.h"
                             "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/gpio.h"
                             "${CMAKE_CURRENT_SOURCE_DIR}/include/ws/hal/stm32f7/timebase.h"
